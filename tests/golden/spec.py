@@ -109,6 +109,10 @@ CASES = dict([
     _case("bsk:effMp", NP),
     _case("bsk:U_q", NP, ("n",)),
     _case("bsk:U_q", NP, ("p",)),
+    _case("bsk:U_rho_q", NP, ("n",)),
+    _case("bsk:U_rho_q", NP, ("p",)),
+    _case("bsk:U_tau_q", NP, ("n",)),
+    _case("bsk:U_tau_q", NP, ("p",)),
     _case("bsk:B_q", NP, ("n",)),
     _case("bsk:B_q", NP, ("p",)),
     # --- energy functional

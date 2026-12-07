@@ -11,7 +11,7 @@ import unittest
 import numpy as np
 
 from libnest import bsk, definitions
-from libnest.edf import SkyrmeFunctional, SkyrmeParameters
+from libnest.edf import SkyrmeFunctional, SkyrmeParameters, get_functional
 
 # All Skyrme couplings zero: a free Fermi gas, M* = M.
 FREE = SkyrmeFunctional(SkyrmeParameters(name="free gas", t0=0., t1=0., t2=0., t3=0.,
@@ -101,14 +101,64 @@ def _d(f, x, h=1e-6):
 class TestMeanFields(unittest.TestCase):
     """Mean fields are derivatives of the energy density."""
 
-    def test_U_q_is_density_derivative_of_epsilon_rho(self):
-        """U_q = d epsilon_rho / d rho_q (the t0 and t3 terms)."""
+    def test_U_rho_q_is_density_derivative_of_epsilon_rho(self):
+        """U_rho_q = d epsilon_rho / d rho_q (the t0 and t3 terms)."""
         for rho_n, rho_p in POINTS:
             with self.subTest(rho_n=rho_n, rho_p=rho_p):
                 dn = _d(lambda x: bsk.epsilon_rho_np(x, rho_p), rho_n)
                 dp = _d(lambda x: bsk.epsilon_rho_np(rho_n, x), rho_p)
-                self.assertAlmostEqual(bsk.U_q(rho_n, rho_p, "n") / dn, 1., places=6)
-                self.assertAlmostEqual(bsk.U_q(rho_n, rho_p, "p") / dp, 1., places=6)
+                self.assertAlmostEqual(bsk.U_rho_q(rho_n, rho_p, "n") / dn, 1., places=6)
+                self.assertAlmostEqual(bsk.U_rho_q(rho_n, rho_p, "p") / dp, 1., places=6)
+
+    def test_U_tau_q_is_density_derivative_of_epsilon_tau(self):
+        """U_tau_q = d epsilon_tau / d rho_q at fixed tau_n, tau_p and currents."""
+        tau_n, tau_p, jsum2, jdiff2 = 0.1, 0.05, 2e-4, 5e-5
+        for rho_n, rho_p in POINTS:
+            with self.subTest(rho_n=rho_n, rho_p=rho_p):
+                def eps(a, b):
+                    return bsk.epsilon_tau_np(a, b, tau_n, tau_p, jsum2, jdiff2)
+                dn = _d(lambda x: eps(x, rho_p), rho_n)
+                dp = _d(lambda x: eps(rho_n, x), rho_p)
+                args = (tau_n, tau_p, jsum2, jdiff2)
+                self.assertAlmostEqual(bsk.U_tau_q(rho_n, rho_p, "n", *args), dn, places=7)
+                self.assertAlmostEqual(bsk.U_tau_q(rho_n, rho_p, "p", *args), dp, places=7)
+
+    def test_U_q_is_the_sum(self):
+        """U_q = U_rho_q + U_tau_q; without tau the kinetic densities of uniform matter."""
+        rho_n, rho_p, tau_n, tau_p = 0.06, 0.02, 0.1, 0.05
+        for q in ("n", "p"):
+            with self.subTest(q=q):
+                self.assertAlmostEqual(
+                    bsk.U_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5),
+                    bsk.U_rho_q(rho_n, rho_p, q)
+                    + bsk.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5), places=12)
+                tau = definitions.rho2tau
+                self.assertEqual(bsk.U_q(rho_n, rho_p, q),
+                                 bsk.U_q(rho_n, rho_p, q, tau(rho_n), tau(rho_p)))
+        with self.assertRaises(ValueError):
+            bsk.U_q(rho_n, rho_p, "n", tau_n=tau_n)
+
+    def test_fermi_energy_is_derivative_of_energy_density(self):
+        """Uniform matter: B_q kF_q^2 + U_q = d(rho e)/d rho_q, e = energy_per_nucleon."""
+        points = [(0.08, 0.08), (0.06, 0.02), (0.02, 0.06), (0.1, 0.01), (0.2, 0.02),
+                  (0.001, 0.0005)]
+        kF = definitions.rho2kf
+        for name in ("BSk31", "SLy4"):
+            f = get_functional(name)
+
+            def eps(a, b):
+                return (a + b)*f.energy_per_nucleon(a, b)
+            for rho_n, rho_p in points:
+                with self.subTest(functional=name, rho_n=rho_n, rho_p=rho_p):
+                    h = 1e-6*(rho_n + rho_p)
+                    dn = _d(lambda x: eps(x, rho_p), rho_n, h)
+                    dp = _d(lambda x: eps(rho_n, x), rho_p, h)
+                    self.assertAlmostEqual(
+                        f.B_q(rho_n, rho_p, "n")*kF(rho_n)**2 + f.U_q(rho_n, rho_p, "n"), dn,
+                        places=6)
+                    self.assertAlmostEqual(
+                        f.B_q(rho_n, rho_p, "p")*kF(rho_p)**2 + f.U_q(rho_n, rho_p, "p"), dp,
+                        places=6)
 
     def test_B_q_is_tau_derivative_of_epsilon(self):
         """B_q = hbar^2/2m_q + d epsilon_tau / d tau_q."""

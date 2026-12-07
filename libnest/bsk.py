@@ -255,6 +255,8 @@ isovectorM = BSK31.isovectorM
 effMn = BSK31.effMn
 effMp = BSK31.effMp
 U_q = BSK31.U_q
+U_rho_q = BSK31.U_rho_q
+U_tau_q = BSK31.U_tau_q
 B_q = BSK31.B_q
 C0_rho = BSK31.C0_rho
 C1_rho = BSK31.C1_rho
@@ -304,6 +306,8 @@ __all__ = (["BSK31", "T0", "T1", "T2", "T3", "T4", "T5", "X0", "X1", "T2X2", "X3
     "effMn",
     "effMp",
     "U_q",
+    "U_rho_q",
+    "U_tau_q",
     "B_q",
     "C0_rho",
     "C1_rho",

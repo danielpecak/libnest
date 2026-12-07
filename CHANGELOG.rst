@@ -41,6 +41,13 @@ Physics fixes; each is covered by a test of a physical invariant.
   ``epsilon_np``.
 - ``v_pi`` uses :math:`(\hbar^2/2M^*_q)^{3/2}`.
 - ``U_q``: the :math:`t_3` term is the derivative of ``epsilon_rho_np``.
+- ``U_q`` is the whole local mean-field potential, :math:`\partial\varepsilon/\partial\rho_q`
+  at fixed :math:`\tau` and currents: the old :math:`t_0`, :math:`t_3` part (now
+  ``U_rho_q``, numbers unchanged) plus the new ``U_tau_q`` from the density dependence of
+  the effective-mass terms (as ``U_rho_q + U_tau_q`` of W-BSK). Optional ``tau_n``,
+  ``tau_p``, ``jsum2``, ``jdiff2``; without them :math:`\tau_q` of uniform matter, where
+  :math:`B_q k_{F,q}^2 + U_q = \partial\varepsilon/\partial\rho_q`. For BSk31 ``U_q``
+  changes by up to 63 MeV on the test grid.
 - ``epsilon_np``: the square of the total density gradient is
   :math:`(\nabla\rho_n + \nabla\rho_p)^2`.
 - ``epsilon_delta_rho_np``: the cross term is :math:`\nabla\rho_n\cdot\nabla\rho_p`.

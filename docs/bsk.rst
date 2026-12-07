@@ -47,6 +47,8 @@ Effective mass
 Mean field
 ~~~~~~~~~~
   * :func:`.U_q`
+  * :func:`.U_rho_q`
+  * :func:`.U_tau_q`
   * :func:`.B_q`
 
 Density energy functional

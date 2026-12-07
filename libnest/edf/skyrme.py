@@ -17,7 +17,7 @@ import sys
 import numpy as np
 from libnest.units import DENSEPSILON, NUMZERO
 from libnest.units import MN
-from libnest.definitions import rho2kf
+from libnest.definitions import rho2kf, rho2tau
 from libnest.edf import pairing
 from libnest.edf.parameters import PairingParameters
 
@@ -53,6 +53,15 @@ def Lambda(x):
     if result.shape == ():
         return float(result)
     return result
+
+
+def _kinetic_densities(rho_n, rho_p, tau_n, tau_p):
+    """The given ``tau_n``, ``tau_p``, or those of uniform matter when both are None."""
+    if (tau_n is None) != (tau_p is None):
+        raise ValueError("give both tau_n and tau_p, or neither (uniform matter)")
+    if tau_n is None:
+        return rho2tau(rho_n), rho2tau(rho_p)
+    return tau_n, tau_p
 
 
 class SkyrmeFunctional:
@@ -882,17 +891,68 @@ class SkyrmeFunctional:
             mu_q[np.broadcast_to(rho == 0, mu_q.shape)] = NUMZERO
             return mu_q
 
-    def U_q(self, rho_n, rho_p,q):
-        #     Formula (5.14) from NeST.pdf
+    def U_q(self, rho_n, rho_p, q, tau_n=None, tau_p=None, jsum2=0., jdiff2=0.):
         """
-        Returns the mean field potential from density :math:`\\rho` variation:
-        the derivative of :func:`.epsilon_rho_np` (the :math:`t_0` and :math:`t_3`
-        terms) with respect to :math:`\\rho_q`. Contributions that depend on the
-        kinetic density :math:`\\tau` or on density gradients are not included.
+        Returns the local mean-field potential: the derivative of the energy density with
+        respect to :math:`\\rho_q` at fixed kinetic densities and currents,
 
         .. math::
 
-            U_q = t_0 \\left[ \\left(1+\\frac{x_0}{2}\\right)\\rho
+            U_q = U^\\rho_q + U^\\tau_q
+
+        (:func:`.U_rho_q`: the :math:`t_0`, :math:`t_3` terms; :func:`.U_tau_q`: the
+        density dependence of the effective-mass terms), as ``U_rho_q + U_tau_q`` of the
+        W-BSK hpc-engine.
+
+        Without ``tau_n``, ``tau_p`` this is the potential of uniform matter: the kinetic
+        densities are those of a Fermi gas, :math:`\\tau_q = \\frac{3}{5} k_{F,q}^2 \\rho_q`
+        (:func:`.rho2tau`), and the single-particle energy at the Fermi surface is the
+        derivative of the energy density :math:`\\varepsilon = \\rho\\, e(\\rho_n, \\rho_p)`
+        (:func:`.energy_per_nucleon`):
+
+        .. math::
+
+            B_q k_{F,q}^2 + U_q = \\frac{\\partial \\varepsilon}{\\partial \\rho_q} .
+
+        (:func:`.mu_q` is :math:`B_q k_{F,q}^2` alone, the convention of the gap equation.)
+        In non-uniform matter pass the local :math:`\\tau_q` and currents. Not included: the
+        density-gradient terms (:func:`.epsilon_delta_rho_np`; zero in uniform matter),
+        spin-orbit, Coulomb and pairing.
+
+        Args:
+            rho_n (float): neutron density :math:`\\rho_n` [fm :sup:`-3`]; sum of both spin components
+            rho_p (float): proton density :math:`\\rho_p` [fm :sup:`-3`]; sum of both spin components
+            q (str): nucleon type choice ('p' - proton, or 'n' - neutron)
+            tau_n (float): neutron kinetic density :math:`\\tau_n` [fm :sup:`-5`];
+                default: uniform matter
+            tau_p (float): proton kinetic density :math:`\\tau_p` [fm :sup:`-5`];
+                default: uniform matter
+            jsum2 (float): :math:`(\\mathbf{j}_n + \\mathbf{j}_p)^2` [fm :sup:`-8`]
+            jdiff2 (float): :math:`(\\mathbf{j}_n - \\mathbf{j}_p)^2` [fm :sup:`-8`]
+
+        Returns:
+            float: mean-field potential :math:`U_q` [MeV]
+
+        See also:
+            :func:`.U_rho_q`
+            :func:`.U_tau_q`
+            :func:`.B_q`
+        """
+        tau_n, tau_p = _kinetic_densities(rho_n, rho_p, tau_n, tau_p)
+        return (self.U_rho_q(rho_n, rho_p, q)
+                + self.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, jsum2, jdiff2))
+
+    def U_rho_q(self, rho_n, rho_p, q):
+        #     Formula (5.14) from NeST.pdf
+        """
+        Returns the part of the mean-field potential :math:`U_q` from the density
+        dependence of :func:`.epsilon_rho_np` (the :math:`t_0` and :math:`t_3` terms): its
+        derivative with respect to :math:`\\rho_q`, as ``g_U_rho_q`` of the W-BSK
+        hpc-engine.
+
+        .. math::
+
+            U^\\rho_q = t_0 \\left[ \\left(1+\\frac{x_0}{2}\\right)\\rho
                   - \\left(\\frac{1}{2}+x_0\\right)\\rho_q \\right]
                 + \\frac{t_3}{12} \\rho^{\\alpha-1} \\left[
                   \\left(1+\\frac{x_3}{2}\\right)(\\alpha+2)\\rho^2
@@ -906,9 +966,10 @@ class SkyrmeFunctional:
             q (str): nucleon type choice ('p' - proton, or 'n' - neutron)
 
         Returns:
-            float: Mean field potential :math:`U_q` [MeV]
+            float: :math:`U^\\rho_q` [MeV]
 
         See also:
+            :func:`.U_q`
             :func:`.epsilon_rho_np`
         """
         p = self.params
@@ -924,6 +985,70 @@ class SkyrmeFunctional:
         return p.t0*((1+0.5*p.x0)*rho-(0.5+p.x0)*rho_q)+p.t3/12.*np.power(rho,(p.alpha-1))*(
             (1+0.5*p.x3)*(p.alpha+2)*rho**2
             -(0.5+p.x3)*(2*rho*rho_q + p.alpha*(rho_q**2 + rho_q_prime**2)))
+
+    def U_tau_q(self, rho_n, rho_p, q, tau_n=None, tau_p=None, jsum2=0., jdiff2=0.):
+        """
+        Returns the part of the mean-field potential :math:`U_q` from the density
+        dependence of :func:`.epsilon_tau_np` (the effective-mass terms): its derivative
+        with respect to :math:`\\rho_q` at fixed :math:`\\tau_n`, :math:`\\tau_p` and
+        currents, as ``g_U_tau_q`` of the W-BSK hpc-engine.
+
+        .. math::
+
+            U^\\tau_q = C^\\tau_0 \\tau + C^\\tau_1 (\\tau_q - \\tau_{\\bar q})
+                + \\frac{dC^\\tau_0}{d\\rho} \\left[ \\rho\\tau
+                  - (\\mathbf{j}_n + \\mathbf{j}_p)^2 \\right]
+                + \\frac{dC^\\tau_1}{d\\rho} \\left[ (\\rho_n - \\rho_p)(\\tau_n - \\tau_p)
+                  - (\\mathbf{j}_n - \\mathbf{j}_p)^2 \\right],
+
+        with :math:`\\tau = \\tau_n + \\tau_p`, :math:`\\bar q` the other species, and
+        (:func:`.C0_tau`, :func:`.C1_tau`)
+
+        .. math::
+
+            \\frac{dC^\\tau_0}{d\\rho} = \\frac{3}{16} \\beta t_4 \\rho^{\\beta-1}
+                + \\frac{1}{4} \\gamma t_5 \\left(\\frac{5}{4}+x_5\\right) \\rho^{\\gamma-1},
+            \\qquad
+            \\frac{dC^\\tau_1}{d\\rho} = -\\frac{1}{8} \\beta t_4
+                \\left(\\frac{1}{2}+x_4\\right) \\rho^{\\beta-1}
+                + \\frac{1}{8} \\gamma t_5 \\left(\\frac{1}{2}+x_5\\right) \\rho^{\\gamma-1}.
+
+        Args:
+            rho_n (float): neutron density :math:`\\rho_n` [fm :sup:`-3`]; sum of both spin components
+            rho_p (float): proton density :math:`\\rho_p` [fm :sup:`-3`]; sum of both spin components
+            q (str): nucleon type choice ('p' - proton, or 'n' - neutron)
+            tau_n (float): neutron kinetic density :math:`\\tau_n` [fm :sup:`-5`];
+                default: uniform matter (:func:`.rho2tau`)
+            tau_p (float): proton kinetic density :math:`\\tau_p` [fm :sup:`-5`];
+                default: uniform matter (:func:`.rho2tau`)
+            jsum2 (float): :math:`(\\mathbf{j}_n + \\mathbf{j}_p)^2` [fm :sup:`-8`]
+            jdiff2 (float): :math:`(\\mathbf{j}_n - \\mathbf{j}_p)^2` [fm :sup:`-8`]
+
+        Returns:
+            float: :math:`U^\\tau_q` [MeV]
+
+        See also:
+            :func:`.U_q`
+            :func:`.epsilon_tau_np`
+        """
+        p = self.params
+        if q == 'n':
+            sign = 1.
+        elif q == 'p':
+            sign = -1.
+        else:
+            sys.exit('# ERROR: Nucleon q must be either n or p')
+        tau_n, tau_p = _kinetic_densities(rho_n, rho_p, tau_n, tau_p)
+        rho = rho_n + rho_p
+        # regularized at rho = 0, where rho^(beta-1) diverges but multiplies rho*tau
+        dbeta = p.beta*np.power(rho + DENSEPSILON, p.beta - 1.)
+        dgamma = p.gamma*np.power(rho + DENSEPSILON, p.gamma - 1.)
+        dC0_tau = 3./16.*p.t4*dbeta + 1./4.*p.t5*(1.25 + p.x5)*dgamma
+        dC1_tau = -1./8.*p.t4*(0.5 + p.x4)*dbeta + 1./8.*p.t5*(0.5 + p.x5)*dgamma
+        return (self.C0_tau(rho_n, rho_p)*(tau_n + tau_p)
+                + sign*self.C1_tau(rho_n, rho_p)*(tau_n - tau_p)
+                + dC0_tau*(rho*(tau_n + tau_p) - jsum2)
+                + dC1_tau*((rho_n - rho_p)*(tau_n - tau_p) - jdiff2))
 
     def B_q(self, rho_n, rho_p, q):
         #    Formula (5.13) from NeST.pdf
