@@ -22,6 +22,13 @@ Added
 - Gradient pairing in both conventions, ``kappa_convention="absolute"`` (BSk) and
   ``"relative"`` (BSkG), and ``g_q``, the local pairing coupling.
 - ``definitions.mu_q``, ``xiBCS`` and ``E_minigap_rho_n`` take an optional ``functional=``.
+- SLy4 (Chabanat et al., Nucl. Phys. A 635, 231 (1998)) in the registry:
+  ``get_functional("SLy4")``. The numbers come from W-BSK ``bsk_constants.h``. Pairing is
+  not part of SLy4: the gap model, the Chamel 2009 interpolation and the cutoff of BSk31,
+  without gradient terms and with :math:`f^\pm_q = 1`.
+- ``tests/test_skyrme_c.py``: :math:`B_q` and the local :math:`U_q` of BSk31 and SLy4
+  compared with the C code of W-BSK (``tests/golden/make_c_skyrme.py``);
+  ``tests/test_published_properties.py``: the published infinite-matter properties of SLy4.
 - Documentation: pages on pairing and on the functionals, a figure gallery, this changelog,
   a generated BibTeX entry for libNeST.
 

@@ -335,6 +335,9 @@ Suite after E3: 104 tests + 181 subtests, ruff clean, strict docs build green.
 ### E5 — Port the parametrizations (§4)
 BSkG3/BSkG4 go to the contributor (`bskg.py`, §6a; decided 2026-10-17); the rest here.
 - [ ] One registry entry per force with reference, DOI and the notes from `bsk_constants.h`.
+      SLy4 done 2026-12-07 (`edf/parametrizations.py`, `SLY4`; DOI checked on Crossref;
+      the numbers are those of `bsk_constants.h`, not yet re-checked against the paper
+      table; pairing = BSk31's gap model, Chamel 2009, ε_Λ = 6.5 MeV, κ = 0, f^± = 1).
 - [ ] Second gap model (gaps without self-energy) before BSk22/24/25 — see the E4 note and
       decision 1; fit taken from the papers.
 - [x] Case-insensitive lookup (E2); `register()` for user-defined sets (E2) and
@@ -350,11 +353,18 @@ BSkG3/BSkG4 go to the contributor (`bskg.py`, §6a; decided 2026-10-17); the res
       `reference_values` in the registry entry with table/page cited; tests read them from
       there, so adding a functional is self-validating. (Don't type them from memory —
       copy from the paper tables.)
+      SLy4 done 2026-12-07 in `tests/test_published_properties.py` (values in the test, not
+      yet in the registry; Table 2 of Chabanat et al., NPA 635, 231 (1998)). Open: a_v differs by 3e-3 MeV (libnest −15.9722 = textbook formula, table
+      −15.969), M*/M 0.6947 vs 0.70; both documented in the test.
+- [ ] `isovectorM` is 0/0 at ρ_n = ρ_p (factor 2ρ_p − ρ) and returns 0 in symmetric
+      matter; M/M*_v = 1 + (C^τ_0 − C^τ_1)ρ/(ħ²/2m) works there (found 2026-12-07).
 - [ ] **t0t3:** closed-form E/A check.
 - [ ] **Cross-code parity with hpc-engine:** generate reference tables (E/A, B_q, Δ_n, Δ_p on
       a grid) with the C uniform-matter tools for every `BSK` id and compare. The reference
       gaps are done (E4: `tests/test_pairing_c.py`); `tests/golden/make_c_pairing.py` shows
-      how to compile `bsk_functional.c` for that. Note
+      how to compile `bsk_functional.c` for that. B_q, U_rho_q, U_tau_q done for BSk31 and
+      SLy4 (2026-12-07: `tests/test_skyrme_c.py`, `tests/golden/make_c_skyrme.py`;
+      differences only from the DENSEPSILON of C, see the test docstring). Note
       `HBARC` differs (libnest 197.3269804 vs C 197.32697881, ~1e-8 relative) — align or set
       the tolerance accordingly.
 

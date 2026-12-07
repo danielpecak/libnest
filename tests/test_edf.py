@@ -13,7 +13,7 @@ import numpy as np
 
 from libnest import bsk, definitions
 from libnest.edf import (SkyrmeFunctional, available_functionals, get_functional,
-                         register)
+                         parametrizations, register)
 
 
 class TestRegistry(unittest.TestCase):
@@ -39,6 +39,40 @@ class TestRegistry(unittest.TestCase):
         changed = dataclasses.replace(bsk.BSK31.params, t0=-2300.)
         with self.assertRaises(ValueError):
             register(changed, bsk.BSK31.pairing)
+
+
+class TestSLy4(unittest.TestCase):
+    """The standard Skyrme set registered in libnest.edf.parametrizations; its numbers
+    are compared with the C code in tests/test_skyrme_c.py."""
+
+    def setUp(self):
+        self.f = get_functional("SLy4")
+
+    def test_lookup(self):
+        self.assertIs(self.f, parametrizations.SLY4)
+        self.assertIs(get_functional("sly4"), self.f)
+        self.assertIn("SLy4", available_functionals())
+        self.assertIsNot(self.f, bsk.BSK31)
+
+    def test_standard_skyrme_with_common_hbar2m(self):
+        p = self.f.params
+        self.assertEqual((p.t4, p.t5, p.beta, p.gamma), (0., 0., 0., 0.))
+        self.assertEqual(p.hbar2m_n, p.hbar2m_p)
+        self.assertAlmostEqual(p.t2x2/p.t2, -1., places=12)    # x2 = -1
+
+    def test_finite_at_zero_density(self):
+        # rho^(beta-1) with beta = 0 appears in the derivatives of C^tau (TODO_edf.md E6)
+        for rho in (0., 1e-8):
+            values = [self.f.energy_per_nucleon(rho, rho), self.f.B_q(rho, rho, "n"),
+                      self.f.U_q(rho, rho, "p"), self.f.mu_q(rho, 0., "n"),
+                      self.f.epsilon_tau_np(rho, rho, rho, rho, 0., 0.)]
+            with self.subTest(rho=rho):
+                self.assertTrue(np.all(np.isfinite(values)), values)
+
+    def test_bound_symmetric_matter_and_unbound_neutron_matter(self):
+        rho = np.linspace(0.12, 0.2, 9)
+        self.assertLess(np.min(self.f.energy_per_nucleon(rho/2, rho/2)), -15.)
+        self.assertTrue(np.all(self.f.energy_per_nucleon(rho, 0.) > 0.))
 
 
 class TestFunctional(unittest.TestCase):

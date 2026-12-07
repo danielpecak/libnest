@@ -3,12 +3,14 @@
 """
 Registry of the available functionals.
 
-Parameter sets live in their family modules (:mod:`libnest.bsk` for the BSk family,
-:mod:`libnest.bskg` for the BSkG family), which call :func:`register` when they are
-imported. :func:`get_functional` imports the family modules on first use.
+Parameter sets of a family live in their family module (:mod:`libnest.bsk` for the BSk
+family, :mod:`libnest.bskg` for the BSkG family), which calls :func:`register` when it is
+imported. :func:`get_functional` imports the family modules on first use. Standard Skyrme
+sets that belong to no family (:data:`SLY4`) are registered here.
 """
 import importlib
 
+from libnest.edf.parameters import SkyrmeParameters, PairingParameters
 from libnest.edf.skyrme import SkyrmeFunctional
 
 # Family modules that register their parameter sets on import.
@@ -77,3 +79,27 @@ def available_functionals():
     """
     _load_families()
     return sorted((f.name for f in _REGISTRY.values()), key=str.lower)
+
+
+# ================================
+#   Standard Skyrme parametrizations
+# ================================
+#: SLy4. Numbers from the SLY4 block of W-BSK ``hpc-engine/bsk/bsk_constants.h`` (BSK 201,
+#: the Saclay validation package ``SLy4.param``); not yet re-checked against the paper
+#: table. The pairing part is not part of SLy4: the common gap model and the Chamel 2009
+#: interpolation with the BSk31 cutoff, as in W-BSK.
+SLY4 = register(
+    SkyrmeParameters(
+        name="SLy4",
+        t0=-2488.913, t1=486.818, t2=-546.395, t3=13777.0,
+        x0=0.834, x1=-0.344, t2x2=546.395, x3=1.354,   # x2 = -1
+        alpha=1./6.,                                     # t4 = t5 = 0, beta = gamma = 0
+        hbar2m_n=20.73551910, hbar2m_p=20.73551910,     # fitted with one common value
+        reference="E. Chabanat, P. Bonche, P. Haensel, J. Meyer, R. Schaeffer, "
+                  "Nucl. Phys. A 635, 231 (1998)",
+        doi="10.1016/S0375-9474(98)00180-8",
+        notes="Numbers from W-BSK bsk_constants.h (BSK 201 = Saclay SLy4.param). "
+              "Spin-orbit W0 = 123.0 MeV fm^5 is not used in uniform matter. Pairing is "
+              "not part of SLy4: gap model cao2006, scheme chamel2009, cutoff 6.5 MeV as "
+              "BSk31, kappa = 0, f = 1 (W-BSK: the same gaps, lattice cutoff)."),
+    PairingParameters(cutoff=6.5))
