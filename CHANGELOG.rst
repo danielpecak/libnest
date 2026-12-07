@@ -47,7 +47,9 @@ Physics fixes; each is covered by a test of a physical invariant.
   the effective-mass terms (as ``U_rho_q + U_tau_q`` of W-BSK). Optional ``tau_n``,
   ``tau_p``, ``jsum2``, ``jdiff2``; without them :math:`\tau_q` of uniform matter, where
   :math:`B_q k_{F,q}^2 + U_q = \partial\varepsilon/\partial\rho_q`. For BSk31 ``U_q``
-  changes by up to 63 MeV on the test grid.
+  changes by up to 63 MeV on the test grid. In non-uniform matter ``U_q`` also takes the
+  density gradients and Laplacians (optional, default 0) and adds ``U_delta_rho_q``, the
+  functional derivative of ``epsilon_delta_rho_np`` (as ``U_LaplaceRho_q`` of W-BSK).
 - ``epsilon_np``: the square of the total density gradient is
   :math:`(\nabla\rho_n + \nabla\rho_p)^2`.
 - ``epsilon_delta_rho_np``: the cross term is :math:`\nabla\rho_n\cdot\nabla\rho_p`.

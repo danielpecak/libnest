@@ -891,33 +891,36 @@ class SkyrmeFunctional:
             mu_q[np.broadcast_to(rho == 0, mu_q.shape)] = NUMZERO
             return mu_q
 
-    def U_q(self, rho_n, rho_p, q, tau_n=None, tau_p=None, jsum2=0., jdiff2=0.):
+    def U_q(self, rho_n, rho_p, q, tau_n=None, tau_p=None, jsum2=0., jdiff2=0.,
+            rho_grad_n_square=0., rho_grad_p_square=0., rho_grad_square=0.,
+            laplace_rho_n=0., laplace_rho_p=0.):
         """
-        Returns the local mean-field potential: the derivative of the energy density with
-        respect to :math:`\\rho_q` at fixed kinetic densities and currents,
+        Returns the local mean-field potential: the functional derivative of the energy
+        :math:`E = \\int \\varepsilon\\, d^3r` with respect to :math:`\\rho_q` at fixed
+        kinetic densities and currents,
 
         .. math::
 
-            U_q = U^\\rho_q + U^\\tau_q
+            U_q = U^\\rho_q + U^\\tau_q + U^{\\Delta\\rho}_q
 
         (:func:`.U_rho_q`: the :math:`t_0`, :math:`t_3` terms; :func:`.U_tau_q`: the
-        density dependence of the effective-mass terms), as ``U_rho_q + U_tau_q`` of the
-        W-BSK hpc-engine.
+        density dependence of the effective-mass terms; :func:`.U_delta_rho_q`: the
+        density-gradient terms), as ``U_rho_q + U_tau_q + U_LaplaceRho_q`` of the W-BSK
+        hpc-engine.
 
-        Without ``tau_n``, ``tau_p`` this is the potential of uniform matter: the kinetic
-        densities are those of a Fermi gas, :math:`\\tau_q = \\frac{3}{5} k_{F,q}^2 \\rho_q`
-        (:func:`.rho2tau`), and the single-particle energy at the Fermi surface is the
-        derivative of the energy density :math:`\\varepsilon = \\rho\\, e(\\rho_n, \\rho_p)`
-        (:func:`.energy_per_nucleon`):
+        Without the optional arguments this is the potential of uniform matter: no
+        gradients, and the kinetic densities of a Fermi gas,
+        :math:`\\tau_q = \\frac{3}{5} k_{F,q}^2 \\rho_q` (:func:`.rho2tau`). There the
+        single-particle energy at the Fermi surface is the derivative of the energy density
+        :math:`\\varepsilon = \\rho\\, e(\\rho_n, \\rho_p)` (:func:`.energy_per_nucleon`):
 
         .. math::
 
             B_q k_{F,q}^2 + U_q = \\frac{\\partial \\varepsilon}{\\partial \\rho_q} .
 
         (:func:`.mu_q` is :math:`B_q k_{F,q}^2` alone, the convention of the gap equation.)
-        In non-uniform matter pass the local :math:`\\tau_q` and currents. Not included: the
-        density-gradient terms (:func:`.epsilon_delta_rho_np`; zero in uniform matter),
-        spin-orbit, Coulomb and pairing.
+        In non-uniform matter pass the local :math:`\\tau_q`, currents, gradients and
+        Laplacians. Not included: spin-orbit, Coulomb and pairing.
 
         Args:
             rho_n (float): neutron density :math:`\\rho_n` [fm :sup:`-3`]; sum of both spin components
@@ -929,6 +932,11 @@ class SkyrmeFunctional:
                 default: uniform matter
             jsum2 (float): :math:`(\\mathbf{j}_n + \\mathbf{j}_p)^2` [fm :sup:`-8`]
             jdiff2 (float): :math:`(\\mathbf{j}_n - \\mathbf{j}_p)^2` [fm :sup:`-8`]
+            rho_grad_n_square (float): :math:`(\\nabla\\rho_n)^2` [fm :sup:`-8`]
+            rho_grad_p_square (float): :math:`(\\nabla\\rho_p)^2` [fm :sup:`-8`]
+            rho_grad_square (float): :math:`(\\nabla\\rho_n + \\nabla\\rho_p)^2` [fm :sup:`-8`]
+            laplace_rho_n (float): :math:`\\nabla^2\\rho_n` [fm :sup:`-5`]
+            laplace_rho_p (float): :math:`\\nabla^2\\rho_p` [fm :sup:`-5`]
 
         Returns:
             float: mean-field potential :math:`U_q` [MeV]
@@ -936,11 +944,14 @@ class SkyrmeFunctional:
         See also:
             :func:`.U_rho_q`
             :func:`.U_tau_q`
+            :func:`.U_delta_rho_q`
             :func:`.B_q`
         """
         tau_n, tau_p = _kinetic_densities(rho_n, rho_p, tau_n, tau_p)
         return (self.U_rho_q(rho_n, rho_p, q)
-                + self.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, jsum2, jdiff2))
+                + self.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, jsum2, jdiff2)
+                + self.U_delta_rho_q(rho_n, rho_p, q, rho_grad_n_square, rho_grad_p_square,
+                                     rho_grad_square, laplace_rho_n, laplace_rho_p))
 
     def U_rho_q(self, rho_n, rho_p, q):
         #     Formula (5.14) from NeST.pdf
@@ -1049,6 +1060,89 @@ class SkyrmeFunctional:
                 + sign*self.C1_tau(rho_n, rho_p)*(tau_n - tau_p)
                 + dC0_tau*(rho*(tau_n + tau_p) - jsum2)
                 + dC1_tau*((rho_n - rho_p)*(tau_n - tau_p) - jdiff2))
+
+    def U_delta_rho_q(self, rho_n, rho_p, q, rho_grad_n_square, rho_grad_p_square,
+                      rho_grad_square, laplace_rho_n, laplace_rho_p):
+        """
+        Returns the part of the mean-field potential :math:`U_q` from the density-gradient
+        terms :func:`.epsilon_delta_rho_np`: the functional derivative
+        :math:`\\partial\\varepsilon_{\\Delta\\rho}/\\partial\\rho_q
+        - \\nabla\\cdot\\partial\\varepsilon_{\\Delta\\rho}/\\partial(\\nabla\\rho_q)`, as
+        ``g_U_LaplaceRho_q`` of the W-BSK hpc-engine. With :math:`\\rho = \\rho_n + \\rho_p`:
+
+        .. math::
+           \\begin{equation*}
+           \\begin{split}
+            U^{\\Delta\\rho}_q = &-\\frac{3}{8} t_1 \\left[
+              \\left(1+\\frac{x_1}{2}\\right) \\nabla^2\\rho
+            - \\left(\\frac{1}{2}+x_1\\right) \\nabla^2\\rho_q \\right]
+            + \\frac{1}{8} t_2 \\left[
+              \\left(1+\\frac{x_2}{2}\\right) \\nabla^2\\rho
+            + \\left(\\frac{1}{2}+x_2\\right) \\nabla^2\\rho_q \\right] \\\\
+            &+ \\frac{1}{4} t_5 \\rho^{\\gamma-1} \\left\\{
+              \\left(1+\\frac{x_5}{2}\\right) \\left[ \\frac{1}{2}\\rho\\nabla^2\\rho
+            + \\frac{\\gamma}{4} (\\nabla\\rho)^2 \\right]
+            + \\left(\\frac{1}{2}+x_5\\right) \\left[ \\frac{1}{2}\\rho\\nabla^2\\rho_q
+            + \\frac{\\gamma}{2} \\nabla\\rho\\cdot\\nabla\\rho_q
+            - \\frac{\\gamma}{4} \\sum_{q'} (\\nabla\\rho_{q'})^2 \\right] \\right\\} \\\\
+            &- \\frac{1}{8} t_4 \\rho^{\\beta-1} \\left(1+\\frac{x_4}{2}\\right) (2\\beta+3)
+              \\left[ \\rho\\nabla^2\\rho + \\frac{\\beta}{2} (\\nabla\\rho)^2 \\right] \\\\
+            &+ \\frac{1}{8} t_4 \\rho^{\\beta-2} \\left(\\frac{1}{2}+x_4\\right) \\Big[
+              3\\beta\\rho\\, \\nabla\\rho\\cdot\\nabla\\rho_q + 3\\rho^2\\nabla^2\\rho_q
+            + \\beta(\\beta-1)\\rho_q (\\nabla\\rho)^2 + \\beta\\rho\\rho_q\\nabla^2\\rho \\\\
+            &\\qquad - \\frac{\\beta}{2}\\rho \\sum_{q'} \\left( (\\nabla\\rho_{q'})^2
+            - 2\\rho_{q'}\\nabla^2\\rho_{q'} \\right) \\Big] .
+           \\end{split}
+           \\end{equation*}
+
+        :math:`\\nabla\\rho_n\\cdot\\nabla\\rho_p` is obtained from the three squares, as in
+        :func:`.epsilon_delta_rho_np`. The powers of :math:`\\rho` are regularized with
+        ``DENSEPSILON`` (C instead returns 0 where both densities are below its own
+        ``DENSEPSILON``).
+
+        Args:
+            rho_n (float): neutron density :math:`\\rho_n` [fm :sup:`-3`]; sum of both spin components
+            rho_p (float): proton density :math:`\\rho_p` [fm :sup:`-3`]; sum of both spin components
+            q (str): nucleon type choice ('p' - proton, or 'n' - neutron)
+            rho_grad_n_square (float): :math:`(\\nabla\\rho_n)^2` [fm :sup:`-8`]
+            rho_grad_p_square (float): :math:`(\\nabla\\rho_p)^2` [fm :sup:`-8`]
+            rho_grad_square (float): :math:`(\\nabla\\rho_n + \\nabla\\rho_p)^2` [fm :sup:`-8`]
+            laplace_rho_n (float): :math:`\\nabla^2\\rho_n` [fm :sup:`-5`]
+            laplace_rho_p (float): :math:`\\nabla^2\\rho_p` [fm :sup:`-5`]
+
+        Returns:
+            float: :math:`U^{\\Delta\\rho}_q` [MeV]
+
+        See also:
+            :func:`.U_q`
+            :func:`.epsilon_delta_rho_np`
+        """
+        p = self.params
+        if q == 'n':
+            rho_q, grad_q_square, laplace_q = rho_n, rho_grad_n_square, laplace_rho_n
+        elif q == 'p':
+            rho_q, grad_q_square, laplace_q = rho_p, rho_grad_p_square, laplace_rho_p
+        else:
+            sys.exit('# ERROR: Nucleon q must be either n or p')
+        rho = rho_n + rho_p + DENSEPSILON
+        laplace_rho = laplace_rho_n + laplace_rho_p
+        grad_sum = rho_grad_n_square + rho_grad_p_square      # sum_q' (grad rho_q')^2
+        # grad rho . grad rho_q = (grad rho_q)^2 + grad rho_n . grad rho_p
+        grad_rho_grad_q = grad_q_square + 0.5*(rho_grad_square - grad_sum)
+        rho_beta = np.power(rho, p.beta)
+        rho_gamma = np.power(rho, p.gamma)
+        return (-3./8.*p.t1*((1. + 0.5*p.x1)*laplace_rho - (0.5 + p.x1)*laplace_q)
+                + 1./8.*((p.t2 + 0.5*p.t2x2)*laplace_rho + (0.5*p.t2 + p.t2x2)*laplace_q)
+                + 1./4.*p.t5*rho_gamma*(
+                    (1. + 0.5*p.x5)*(0.5*laplace_rho + 0.25*p.gamma*rho_grad_square/rho)
+                    + (0.5 + p.x5)*(0.5*laplace_q + 0.5*p.gamma*grad_rho_grad_q/rho
+                                    - 0.25*p.gamma*grad_sum/rho))
+                - 1./8.*p.t4*rho_beta*(1. + 0.5*p.x4)*(2.*p.beta + 3.)
+                * (laplace_rho + 0.5*p.beta*rho_grad_square/rho)
+                + 1./8.*p.t4*rho_beta*(0.5 + p.x4)*(
+                    3.*p.beta*grad_rho_grad_q/rho + 3.*laplace_q
+                    + p.beta*rho_q*((p.beta - 1.)*rho_grad_square/rho + laplace_rho)/rho
+                    - 0.5*p.beta*(grad_sum - 2.*(rho_n*laplace_rho_n + rho_p*laplace_rho_p))/rho))
 
     def B_q(self, rho_n, rho_p, q):
         #    Formula (5.13) from NeST.pdf

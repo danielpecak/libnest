@@ -365,8 +365,10 @@ BSkG3/BSkG4 go to the contributor (`bskg.py`, §6a; decided 2026-10-17); the res
       how to compile `bsk_functional.c` for that. B_q, U_rho_q, U_tau_q done for BSk31 and
       SLy4 (2026-12-07: `tests/test_skyrme_c.py`, `tests/golden/make_c_skyrme.py`;
       differences only from the DENSEPSILON of C, see the test docstring). Since 2026-12-07
-      `U_q` = `U_rho_q` + `U_tau_q` (analytic, with optional τ and currents; uniform-matter
-      τ by default), so the parity test no longer differentiates numerically. Note
+      `U_q` = `U_rho_q` + `U_tau_q` + `U_delta_rho_q` (analytic, with optional τ, currents,
+      gradients and Laplacians; uniform matter by default), so the parity test no longer
+      differentiates numerically; `U_delta_rho_q` and `epsilon_delta_rho_np` are compared
+      with `U_LaplaceRho_q`, `e_LaplaceRho_np` of C as well. Note
       `HBARC` differs (libnest 197.3269804 vs C 197.32697881, ~1e-8 relative) — align or set
       the tolerance accordingly.
 

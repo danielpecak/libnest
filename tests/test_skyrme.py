@@ -124,14 +124,18 @@ class TestMeanFields(unittest.TestCase):
                 self.assertAlmostEqual(bsk.U_tau_q(rho_n, rho_p, "p", *args), dp, places=7)
 
     def test_U_q_is_the_sum(self):
-        """U_q = U_rho_q + U_tau_q; without tau the kinetic densities of uniform matter."""
+        """U_q = U_rho_q + U_tau_q + U_delta_rho_q; without tau the kinetic densities of
+        uniform matter, without gradients no gradient part."""
         rho_n, rho_p, tau_n, tau_p = 0.06, 0.02, 0.1, 0.05
+        grad = (1e-3, 2e-4, 8e-4, -0.02, 0.01)    # (grad rho_n)^2, (grad rho_p)^2, ...
         for q in ("n", "p"):
             with self.subTest(q=q):
                 self.assertAlmostEqual(
-                    bsk.U_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5),
+                    bsk.U_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5, *grad),
                     bsk.U_rho_q(rho_n, rho_p, q)
-                    + bsk.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5), places=12)
+                    + bsk.U_tau_q(rho_n, rho_p, q, tau_n, tau_p, 1e-4, 1e-5)
+                    + bsk.U_delta_rho_q(rho_n, rho_p, q, *grad), places=12)
+                self.assertEqual(bsk.U_delta_rho_q(rho_n, rho_p, q, 0., 0., 0., 0., 0.), 0.)
                 tau = definitions.rho2tau
                 self.assertEqual(bsk.U_q(rho_n, rho_p, q),
                                  bsk.U_q(rho_n, rho_p, q, tau(rho_n), tau(rho_p)))
@@ -200,6 +204,54 @@ class TestGradientTerms(unittest.TestCase):
                 np_order = bsk.epsilon_delta_rho_np(rho_n, rho_p, g_n**2, g_p**2, g)
                 pn_order = bsk.epsilon_delta_rho_np(rho_p, rho_n, g_p**2, g_n**2, g)
                 self.assertAlmostEqual(np_order / pn_order, 1., places=12)
+
+    def test_U_delta_rho_q_is_functional_derivative(self):
+        """U_delta_rho_q = delta E / delta rho_q with E = int epsilon_delta_rho_np d^2r.
+
+        Periodic 2D densities with analytic gradients and Laplacians; a bump phi added to
+        rho_q gives dE/dh = int U phi for rho_q + h phi (the sum over the periodic grid is
+        spectrally accurate). The bump overlaps every Fourier mode of the densities.
+        """
+        n_grid, length = 48, 20.
+        k = 2.*np.pi/length
+        x = np.arange(n_grid)*length/n_grid
+        X, Y = np.meshgrid(x, x, indexing="ij")
+        area = (length/n_grid)**2
+
+        def wave(amp, kx, ky, phase):
+            """amp cos(k (kx X + ky Y) + phase): value, d/dx, d/dy, Laplacian."""
+            arg = k*(kx*X + ky*Y) + phase
+            c, s = np.cos(arg), np.sin(arg)
+            return np.array([amp*c, -amp*k*kx*s, -amp*k*ky*s, -amp*k*k*(kx*kx + ky*ky)*c])
+
+        rho_n = wave(0.03, 1, 0, 0.3) + wave(0.01, 1, 2, 1.1)
+        rho_n[0] += 0.06
+        rho_p = wave(0.012, 0, 1, 0.7) + wave(0.005, 2, 1, 0.2)
+        rho_p[0] += 0.02
+        u = wave(0.8, 1, 0, 0.3) + wave(0.8, 0, 1, 0.9)
+        e = np.exp(u[0])
+        phi = np.array([e, e*u[1], e*u[2], e*(u[1]**2 + u[2]**2 + u[3])])
+
+        def energy(f, n, p):
+            return np.sum(f.epsilon_delta_rho_np(n[0], p[0], *_gradient_squares(n, p)))*area
+
+        h = 1e-6
+        for name in ("BSk31", "SLy4"):
+            f = get_functional(name)
+            for q in ("n", "p"):
+                with self.subTest(functional=name, q=q):
+                    U = f.U_delta_rho_q(rho_n[0], rho_p[0], q, *_gradient_squares(rho_n, rho_p),
+                                        rho_n[3], rho_p[3])
+                    if q == "n":
+                        dE = energy(f, rho_n + h*phi, rho_p) - energy(f, rho_n - h*phi, rho_p)
+                    else:
+                        dE = energy(f, rho_n, rho_p + h*phi) - energy(f, rho_n, rho_p - h*phi)
+                    self.assertAlmostEqual(dE/(2.*h) / (np.sum(U*phi[0])*area), 1., places=7)
+
+
+def _gradient_squares(n, p):
+    """(grad rho_n)^2, (grad rho_p)^2, (grad rho)^2 of 2D fields [value, d/dx, d/dy, ...]."""
+    return (n[1]**2 + n[2]**2, p[1]**2 + p[2]**2, (n[1] + p[1])**2 + (n[2] + p[2])**2)
 
 
 
