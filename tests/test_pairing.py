@@ -70,7 +70,9 @@ class TestSchemes(unittest.TestCase):
                 for i in range(len(rho_q)):
                     value = scheme(GAPS, float(rho_q[i]), float(rho_qbar[i]))
                     self.assertIsInstance(value, float)
-                    self.assertEqual(value, values[i])
+                    # not bit-exact: NumPy's array (SIMD) and scalar paths of `**`
+                    # may differ by 1 ulp (bskg4_eq6 on CI, Python 3.9-3.11)
+                    self.assertAlmostEqual(value, values[i], places=12)
 
 
 class TestFunctionalPairing(unittest.TestCase):
